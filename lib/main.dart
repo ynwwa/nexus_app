@@ -203,7 +203,7 @@ class NexusHomeScreen extends StatefulWidget {
 }
 
 class _NexusHomeScreenState extends State<NexusHomeScreen> {
-  final List> _tasks = [
+  final _tasks = [
     {'title': 'Деплой YNWWA // NEXUS на GitHub Pages', 'done': true},
     {'title': 'Вход через Google и GitHub во Flutter', 'done': true},
     {'title': 'Перехват тестового исключения в GlitchTip', 'done': false},
