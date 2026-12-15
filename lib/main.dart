@@ -23,7 +23,7 @@ Future<void> main() async {
   try {
     await SentryFlutter.init(
       (options) {
-        options.dsn = 'https://95e8221b00c5419fad0d892c4411978c@app.glitchtip.com/30409';
+        options.dsn = 'ВСТАВЬ_СВОЙ_ПОЛНЫЙ_GLITCHTIP_DSN';
         options.tracesSampleRate = 1.0;
         options.enableAutoSessionTracking = false;
       },
@@ -178,7 +178,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       _error!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ],
@@ -229,8 +232,10 @@ class _NexusHomeScreenState extends State<NexusHomeScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF090B12),
-        title: const Text('YNWWA // NEXUS',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text(
+          'YNWWA // NEXUS',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           IconButton(
             tooltip: 'Отправить тестовую ошибку в GlitchTip',
@@ -261,11 +266,15 @@ class _NexusHomeScreenState extends State<NexusHomeScreen> {
                 Text(
                   'Привет, $displayName',
                   style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold),
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 if (widget.user.email != null)
-                  Text(widget.user.email!,
-                      style: const TextStyle(color: Colors.white70)),
+                  Text(
+                    widget.user.email!,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
                 const SizedBox(height: 12),
                 LinearProgressIndicator(
                   value: progress,
@@ -280,15 +289,17 @@ class _NexusHomeScreenState extends State<NexusHomeScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          ..._tasks.map((task) => Card(
-                color: const Color(0xFF131726),
-                child: CheckboxListTile(
-                  value: task['done'] as bool,
-                  title: Text(task['title'] as String),
-                  onChanged: (val) =>
-                      setState(() => task['done'] = val ?? false),
-                ),
-              )),
+          ..._tasks.map(
+            (task) => Card(
+              color: const Color(0xFF131726),
+              child: CheckboxListTile(
+                value: task['done'] as bool,
+                title: Text(task['title'] as String),
+                onChanged: (val) =>
+                    setState(() => task['done'] = val ?? false),
+              ),
+            ),
+          ),
         ],
       ),
     );
