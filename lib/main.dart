@@ -1,14 +1,37 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+const FirebaseOptions _firebaseOptions = FirebaseOptions(
+  apiKey: 'AIzaSyB_Wk0xcyomCAk3pUtTWmtwCgDLXtI7Tis',
+  authDomain: 'ynwwa-nexus.firebaseapp.com',
+  projectId: 'ynwwa-nexus',
+  storageBucket: 'ynwwa-nexus.firebasestorage.app',
+  messagingSenderId: '93428539723',
+  appId: '1:93428539723:web:8e104c1f0a934a777b88ce',
+  measurementId: 'G-P6DBG25XEG',
+);
+
 Future<void> main() async {
-  await SentryFlutter.init(
-    (options) {
-      options.dsn = 'https://95e8221b00c5419fad0d892c4411978c@app.glitchtip.com/30409';
-      options.tracesSampleRate = 1.0;
-    },
-    appRunner: () => runApp(const NexusApp()),
-  );
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(options: _firebaseOptions);
+  } catch (_) {}
+
+  try {
+    await SentryFlutter.init(
+      (options) {
+        options.dsn = 'https://95e8221b00c5419fad0d892c4411978c@app.glitchtip.com/30409';
+        options.tracesSampleRate = 1.0;
+        options.enableAutoSessionTracking = false;
+      },
+      appRunner: () => runApp(const NexusApp()),
+    );
+  } catch (_) {
+    runApp(const NexusApp());
+  }
 }
 
 class NexusApp extends StatelessWidget {
@@ -17,100 +40,172 @@ class NexusApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'YNWWA Nexus',
+      title: 'YNWWA // NEXUS',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color(0xFF8B5CF6),
+      theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: const Color(0xFF090B12),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF8B5CF6),
+          secondary: Color(0xFF06B6D4),
+          surface: Color(0xFF131726),
+        ),
       ),
-      home: const NexusDashboard(),
+      home: const AuthGate(),
     );
   }
 }
 
-enum TaskPriority { high, medium, low }
-
-class NexusTask {
-  final String id;
-  final String title;
-  final String tag;
-  final TaskPriority priority;
-  bool done;
-
-  NexusTask({
-    required this.id,
-    required this.title,
-    required this.tag,
-    required this.priority,
-    this.done = false,
-  });
-}
-
-class NexusDashboard extends StatefulWidget {
-  const NexusDashboard({super.key});
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
 
   @override
-  State<NexusDashboard> createState() => _NexusDashboardState();
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasData) {
+          return NexusHomeScreen(user: snapshot.data!);
+        }
+        return const LoginScreen();
+      },
+    );
+  }
 }
 
-class _NexusDashboardState extends State<NexusDashboard> {
-  String _filter = 'Все';
-  String _searchQuery = '';
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
 
-  final List<NexusTask> _tasks = [
-    NexusTask(
-      id: '1',
-      title: 'Деплой YNWWA // NEXUS на GitHub Pages',
-      tag: 'Web & Canvas',
-      priority: TaskPriority.high,
-      done: true,
-    ),
-    NexusTask(
-      id: '2',
-      title: 'Настройка OAuth входа через Google и GitHub',
-      tag: 'Firebase Auth',
-      priority: TaskPriority.high,
-      done: true,
-    ),
-    NexusTask(
-      id: '3',
-      title: 'Перехват тестового исключения в GlitchTip',
-      tag: 'Sentry SDK',
-      priority: TaskPriority.medium,
-      done: false,
-    ),
-    NexusTask(
-      id: '4',
-      title: 'Сборка релизного APK и публикация в RuStore',
-      tag: 'CI/CD',
-      priority: TaskPriority.low,
-      done: false,
-    ),
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _loading = false;
+  String? _error;
+
+  Future<void> _signInWithProvider(AuthProvider provider) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      if (kIsWeb) {
+        await FirebaseAuth.instance.signInWithPopup(provider);
+      } else {
+        await FirebaseAuth.instance.signInWithProvider(provider);
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _error = e.message ?? e.code);
+    } catch (e) {
+      setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: const Color(0xFF131726),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.hub, size: 52, color: Color(0xFF06B6D4)),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'YNWWA // NEXUS',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Войдите через Google или GitHub',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: _loading
+                          ? null
+                          : () => _signInWithProvider(GoogleAuthProvider()),
+                      icon: const Icon(Icons.g_mobiledata, size: 28),
+                      label: const Text('Войти через Google'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF8B5CF6),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: _loading
+                          ? null
+                          : () => _signInWithProvider(GithubAuthProvider()),
+                      icon: const Icon(Icons.code),
+                      label: const Text('Войти через GitHub'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white24),
+                      ),
+                    ),
+                  ),
+                  if (_loading) ...[
+                    const SizedBox(height: 20),
+                    const CircularProgressIndicator(),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class NexusHomeScreen extends StatefulWidget {
+  final User user;
+  const NexusHomeScreen({super.key, required this.user});
+
+  @override
+  State<NexusHomeScreen> createState() => _NexusHomeScreenState();
+}
+
+class _NexusHomeScreenState extends State<NexusHomeScreen> {
+  final List> _tasks = [
+    {'title': 'Деплой YNWWA // NEXUS на GitHub Pages', 'done': true},
+    {'title': 'Вход через Google и GitHub во Flutter', 'done': true},
+    {'title': 'Перехват тестового исключения в GlitchTip', 'done': false},
+    {'title': 'Сборка APK и публикация в RuStore', 'done': false},
   ];
-
-  Color _priorityColor(TaskPriority p) {
-    switch (p) {
-      case TaskPriority.high:
-        return const Color(0xFFF43F5E);
-      case TaskPriority.medium:
-        return const Color(0xFFF59E0B);
-      case TaskPriority.low:
-        return const Color(0xFF06B6D4);
-    }
-  }
-
-  String _priorityLabel(TaskPriority p) {
-    switch (p) {
-      case TaskPriority.high:
-        return 'Высокий';
-      case TaskPriority.medium:
-        return 'Средний';
-      case TaskPriority.low:
-        return 'Низкий';
-    }
-  }
 
   Future<void> _sendGlitchTipTest() async {
     try {
@@ -119,315 +214,82 @@ class _NexusDashboardState extends State<NexusDashboard> {
       await Sentry.captureException(error, stackTrace: stackTrace);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Color(0xFF1E1B4B),
-          content: Row(
-            children: [
-              Icon(Icons.check_circle, color: Color(0xFF34D399)),
-              SizedBox(width: 10),
-              Expanded(child: Text('Исключение успешно отправлено в GlitchTip')),
-            ],
-          ),
-        ),
+        const SnackBar(content: Text('Исключение отправлено в GlitchTip')),
       );
     }
   }
 
-  void _openCreateSheet() {
-    final titleCtrl = TextEditingController();
-    final tagCtrl = TextEditingController(text: 'Разработка');
-    TaskPriority selectedPriority = TaskPriority.medium;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF121624),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Новая задача в Nexus',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: titleCtrl,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: 'Название задачи',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: tagCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'Модуль / тег',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text('Приоритет:', style: TextStyle(fontSize: 13, color: Colors.white70)),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: TaskPriority.values.map((p) {
-                      final active = selectedPriority == p;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(_priorityLabel(p)),
-                          selected: active,
-                          selectedColor: _priorityColor(p).withOpacity(0.3),
-                          onSelected: (_) => setModalState(() => selectedPriority = p),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        final text = titleCtrl.text.trim();
-                        if (text.isEmpty) return;
-                        setState(() {
-                          _tasks.insert(
-                            0,
-                            NexusTask(
-                              id: DateTime.now().millisecondsSinceEpoch.toString(),
-                              title: text,
-                              tag: tagCtrl.text.trim().isEmpty ? 'Общее' : tagCtrl.text.trim(),
-                              priority: selectedPriority,
-                            ),
-                          );
-                        });
-                        Navigator.pop(ctx);
-                      },
-                      icon: const Icon(Icons.bolt),
-                      label: const Text('Создать задачу'),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final doneCount = _tasks.where((t) => t.done).length;
+    final doneCount = _tasks.where((t) => t['done'] == true).length;
     final progress = _tasks.isEmpty ? 0.0 : doneCount / _tasks.length;
-
-    final filtered = _tasks.where((t) {
-      final matchesFilter = _filter == 'Все' ||
-          (_filter == 'Активные' && !t.done) ||
-          (_filter == 'Готово' && t.done);
-      final matchesQuery = t.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          t.tag.toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchesFilter && matchesQuery;
-    }).toList();
+    final displayName =
+        widget.user.displayName ?? widget.user.email ?? 'Пользователь';
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Row(
-          children: [
-            Icon(Icons.hub, color: Color(0xFF06B6D4)),
-            SizedBox(width: 10),
-            Text('YNWWA // NEXUS', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
-          ],
-        ),
+        backgroundColor: const Color(0xFF090B12),
+        title: const Text('YNWWA // NEXUS',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
-            tooltip: 'Тест ошибки GlitchTip',
+            tooltip: 'Отправить тестовую ошибку в GlitchTip',
             icon: const Icon(Icons.bug_report, color: Color(0xFFF43F5E)),
             onPressed: _sendGlitchTipTest,
           ),
+          IconButton(
+            tooltip: 'Выйти',
+            icon: const Icon(Icons.logout, color: Colors.white70),
+            onPressed: () => FirebaseAuth.instance.signOut(),
+          ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreateSheet,
-        icon: const Icon(Icons.add),
-        label: const Text('Добавить'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF4C1D95), Color(0xFF0E7490)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF4C1D95), Color(0xFF0E7490)],
+              ),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Привет, $displayName',
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF8B5CF6).withOpacity(0.28),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Прогресс спринта · Журнал № 5',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                      Text(
-                        '${(progress * 100).round()}%',
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 8,
-                      backgroundColor: Colors.black26,
-                      valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF34D399)),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Завершено $doneCount из ${_tasks.length} модулей',
-                    style: const TextStyle(fontSize: 12.5, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              onChanged: (val) => setState(() => _searchQuery = val),
-              decoration: InputDecoration(
-                hintText: 'Поиск по задачам и тегам...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: const Color(0xFF131726),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                if (widget.user.email != null)
+                  Text(widget.user.email!,
+                      style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 12),
+                LinearProgressIndicator(
+                  value: progress,
+                  backgroundColor: Colors.black26,
+                  color: const Color(0xFF34D399),
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(6),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Text('Выполнено: $doneCount из ${_tasks.length}'),
+              ],
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: ['Все', 'Активные', 'Готово'].map((tab) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterChip(
-                    label: Text(tab),
-                    selected: _filter == tab,
-                    onSelected: (_) => setState(() => _filter = tab),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.only(bottom: 84),
-                itemCount: filtered.length,
-                itemBuilder: (context, index) {
-                  final item = filtered[index];
-                  final pColor = _priorityColor(item.priority);
-                  return Dismissible(
-                    key: ValueKey(item.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF43F5E).withOpacity(0.25),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Icon(Icons.delete_sweep, color: Color(0xFFF43F5E)),
-                    ),
-                    onDismissed: (_) => setState(() => _tasks.remove(item)),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF131726),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white10),
-                      ),
-                      child: ListTile(
-                        leading: Checkbox(
-                          value: item.done,
-                          activeColor: const Color(0xFF10B981),
-                          onChanged: (v) => setState(() => item.done = v ?? false),
-                        ),
-                        title: Text(
-                          item.title,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            decoration: item.done ? TextDecoration.lineThrough : null,
-                            color: item.done ? Colors.white54 : Colors.white,
-                          ),
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: pColor.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  _priorityLabel(item.priority),
-                                  style: TextStyle(fontSize: 11, color: pColor, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(item.tag, style: const TextStyle(fontSize: 12, color: Colors.white54)),
-                            ],
-                          ),
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: Colors.white38),
-                          onPressed: () => setState(() => _tasks.remove(item)),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 16),
+          ..._tasks.map((task) => Card(
+                color: const Color(0xFF131726),
+                child: CheckboxListTile(
+                  value: task['done'] as bool,
+                  title: Text(task['title'] as String),
+                  onChanged: (val) =>
+                      setState(() => task['done'] = val ?? false),
+                ),
+              )),
+        ],
       ),
     );
   }
