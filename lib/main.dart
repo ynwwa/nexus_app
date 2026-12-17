@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 
 const FirebaseOptions _firebaseOptions = FirebaseOptions(
   apiKey: 'AIzaSyB_Wk0xcyomCAk3pUtTWmtwCgDLXtI7Tis',
@@ -11,7 +14,6 @@ const FirebaseOptions _firebaseOptions = FirebaseOptions(
   storageBucket: 'ynwwa-nexus.firebasestorage.app',
   messagingSenderId: '93428539723',
   appId: '1:93428539723:web:8e104c1f0a934a777b88ce',
-  measurementId: 'G-P6DBG25XEG',
 );
 
 Future<void> main() async {
@@ -19,19 +21,7 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp(options: _firebaseOptions);
   } catch (_) {}
-
-  try {
-    await SentryFlutter.init(
-      (options) {
-        options.dsn = 'ВСТАВЬ_СВОЙ_ПОЛНЫЙ_GLITCHTIP_DSN';
-        options.tracesSampleRate = 1.0;
-        options.enableAutoSessionTracking = false;
-      },
-      appRunner: () => runApp(const NexusApp()),
-    );
-  } catch (_) {
-    runApp(const NexusApp());
-  }
+  runApp(const NexusApp());
 }
 
 class NexusApp extends StatelessWidget {
@@ -39,16 +29,13 @@ class NexusApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'YNWWA // NEXUS',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true).copyWith(
-        scaffoldBackgroundColor: const Color(0xFF090B12),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF8B5CF6),
-          secondary: Color(0xFF06B6D4),
-          surface: Color(0xFF131726),
-        ),
+      theme: ThemeData(
+        colorSchemeSeed: Colors.indigo,
+        useMaterial3: true,
+        brightness: Brightness.dark,
       ),
       home: const AuthGate(),
     );
@@ -69,7 +56,7 @@ class AuthGate extends StatelessWidget {
           );
         }
         if (snapshot.hasData) {
-          return NexusHomeScreen(user: snapshot.data!);
+          return TasksScreen(user: snapshot.data!);
         }
         return const LoginScreen();
       },
@@ -88,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   String? _error;
 
-  Future<void> _signInWithProvider(AuthProvider provider) async {
+  Future<void> _signIn(AuthProvider provider) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -100,7 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await FirebaseAuth.instance.signInWithProvider(provider);
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? e.code);
+      setState(() => _error = '${e.code}: ${e.message ?? ""}');
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -113,78 +100,67 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 400),
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: const Color(0xFF131726),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: Colors.white12),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.hub, size: 52, color: Color(0xFF06B6D4)),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'YNWWA // NEXUS',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Войдите через Google или GitHub',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 28),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : () => _signInWithProvider(GoogleAuthProvider()),
-                      icon: const Icon(Icons.g_mobiledata, size: 28),
-                      label: const Text('Войти через Google'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF8B5CF6),
-                        foregroundColor: Colors.white,
-                      ),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.flutter_dash,
+                        size: 56, color: Colors.indigoAccent),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'YNWWA // NEXUS',
+                      style:
+                          TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: OutlinedButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : () => _signInWithProvider(GithubAuthProvider()),
-                      icon: const Icon(Icons.code),
-                      label: const Text('Войти через GitHub'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white24),
-                      ),
-                    ),
-                  ),
-                  if (_loading) ...[
-                    const SizedBox(height: 20),
-                    const CircularProgressIndicator(),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      _error!,
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Вход через Google или GitHub (Firebase Auth)',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 13,
+                    ),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: FilledButton.icon(
+                        onPressed: _loading
+                            ? null
+                            : () => _signIn(GoogleAuthProvider()),
+                        icon: const Icon(Icons.g_mobiledata, size: 28),
+                        label: const Text('Войти через Google'),
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        onPressed: _loading
+                            ? null
+                            : () => _signIn(GithubAuthProvider()),
+                        icon: const Icon(Icons.code),
+                        label: const Text('Войти через GitHub'),
+                      ),
+                    ),
+                    if (_loading) ...[
+                      const SizedBox(height: 16),
+                      const CircularProgressIndicator(),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: Colors.redAccent, fontSize: 13),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -194,114 +170,460 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class NexusHomeScreen extends StatefulWidget {
+class TasksScreen extends StatefulWidget {
   final User user;
-  const NexusHomeScreen({super.key, required this.user});
+  const TasksScreen({super.key, required this.user});
 
   @override
-  State<NexusHomeScreen> createState() => _NexusHomeScreenState();
+  State<TasksScreen> createState() => _TasksScreenState();
 }
 
-class _NexusHomeScreenState extends State<NexusHomeScreen> {
-  final _tasks = [
-    {'title': 'Деплой YNWWA // NEXUS на GitHub Pages', 'done': true},
-    {'title': 'Вход через Google и GitHub во Flutter', 'done': true},
-    {'title': 'Перехват тестового исключения в GlitchTip', 'done': false},
-    {'title': 'Сборка APK и публикация в RuStore', 'done': false},
-  ];
+class _TasksScreenState extends State<TasksScreen> {
+  final TextEditingController _controller = TextEditingController();
+  late Future<QuerySnapshot> _tasksFuture;
 
-  Future<void> _sendGlitchTipTest() async {
+  CollectionReference get _tasksRef =>
+      FirebaseFirestore.instance.collection('tasks');
+
+  @override
+  void initState() {
+    super.initState();
+    _tasksFuture = _readTasksFromDb();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  // Чтение из БД (Cloud Firestore)
+  Future<QuerySnapshot> _readTasksFromDb() {
+    return _tasksRef.get();
+  }
+
+  void _refreshTasks() {
+    setState(() {
+      _tasksFuture = _readTasksFromDb();
+    });
+  }
+
+  // Запись в БД (Cloud Firestore)
+  Future<void> _writeTaskToDb() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    _controller.clear();
     try {
-      throw Exception('Тестовая ошибка YNWWA Nexus (Журнал №5) для GlitchTip');
-    } catch (error, stackTrace) {
-      await Sentry.captureException(error, stackTrace: stackTrace);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Исключение отправлено в GlitchTip')),
-      );
+      await _tasksRef.add({
+        'title': text,
+        'author': widget.user.email ?? 'ynwwa',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      _refreshTasks();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка записи в БД: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteTaskFromDb(String docId) async {
+    try {
+      await _tasksRef.doc(docId).delete();
+      _refreshTasks();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ошибка удаления: $e')),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final doneCount = _tasks.where((t) => t['done'] == true).length;
-    final progress = _tasks.isEmpty ? 0.0 : doneCount / _tasks.length;
-    final displayName =
-        widget.user.displayName ?? widget.user.email ?? 'Пользователь';
+    final userName = widget.user.displayName ?? widget.user.email ?? 'ynwwa';
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF090B12),
-        title: const Text(
-          'YNWWA // NEXUS',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('YNWWA // NEXUS'),
         actions: [
           IconButton(
-            tooltip: 'Отправить тестовую ошибку в GlitchTip',
-            icon: const Icon(Icons.bug_report, color: Color(0xFFF43F5E)),
-            onPressed: _sendGlitchTipTest,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить из БД',
+            onPressed: _refreshTasks,
           ),
           IconButton(
+            icon: const Icon(Icons.logout),
             tooltip: 'Выйти',
-            icon: const Icon(Icons.logout, color: Colors.white70),
             onPressed: () => FirebaseAuth.instance.signOut(),
           ),
         ],
       ),
-      body: ListView(
+      body: Padding(
         padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF4C1D95), Color(0xFF0E7490)],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.person)),
+                title: Text(userName),
+                subtitle: Text(widget.user.email ?? widget.user.uid),
               ),
-              borderRadius: BorderRadius.circular(18),
             ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.hourglass_bottom),
+                    label: const Text('FutureBuilder'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const FutureBuilderScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.cloud_download),
+                    label: const Text('GetX + HTTP'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const GetXHttpScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    decoration: const InputDecoration(
+                      hintText: 'Новая задача в БД...',
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _writeTaskToDb(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _writeTaskToDb,
+                  child: const Text('Записать'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: FutureBuilder<QuerySnapshot>(
+                future: _tasksFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Ошибка чтения БД: ${snapshot.error}',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton(
+                            onPressed: _refreshTasks,
+                            child: const Text('Повторить'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final docs = snapshot.data?.docs ?? [];
+                  if (docs.isEmpty) {
+                    return const Center(
+                      child: Text('В БД пока нет записей — добавь первую выше'),
+                    );
+                  }
+
+                  return ListView.builder(
+                    itemCount: docs.length,
+                    itemBuilder: (context, index) {
+                      final doc = docs[index];
+                      final data = doc.data() as Map?;
+                      final title = '${data?['title'] ?? 'Без названия'}';
+                      final author = '${data?['author'] ?? 'ynwwa'}';
+
+                      return Card(
+                        child: ListTile(
+                          title: Text(title),
+                          subtitle: Text('Автор: $author'),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => TaskDetailScreen(
+                                  docId: doc.id,
+                                  title: title,
+                                  author: author,
+                                ),
+                              ),
+                            );
+                          },
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete),
+                            onPressed: () => _deleteTaskFromDb(doc.id),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class TaskDetailScreen extends StatelessWidget {
+  final String docId;
+  final String title;
+  final String author;
+
+  const TaskDetailScreen({
+    super.key,
+    required this.docId,
+    required this.title,
+    required this.author,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Детали задачи')),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Привет, $displayName',
+                  title,
                   style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                      fontSize: 22, fontWeight: FontWeight.bold),
                 ),
-                if (widget.user.email != null)
-                  Text(
-                    widget.user.email!,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
                 const SizedBox(height: 12),
-                LinearProgressIndicator(
-                  value: progress,
-                  backgroundColor: Colors.black26,
-                  color: const Color(0xFF34D399),
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(6),
+                Text('ID в БД: $docId'),
+                const SizedBox(height: 6),
+                Text('Автор: $author'),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Назад (Navigator.pop)'),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Text('Выполнено: $doneCount из ${_tasks.length}'),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          ..._tasks.map(
-            (task) => Card(
-              color: const Color(0xFF131726),
-              child: CheckboxListTile(
-                value: task['done'] as bool,
-                title: Text(task['title'] as String),
-                onChanged: (val) =>
-                    setState(() => task['done'] = val ?? false),
-              ),
+        ),
+      ),
+    );
+  }
+}
+
+class FutureBuilderScreen extends StatefulWidget {
+  const FutureBuilderScreen({super.key});
+
+  @override
+  State<FutureBuilderScreen> createState() => _FutureBuilderScreenState();
+}
+
+class _FutureBuilderScreenState extends State<FutureBuilderScreen> {
+  Future<dynamic>? _usersFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _usersFuture = _fetchUsers();
+  }
+
+  Future<dynamic> _fetchUsers() async {
+    final response = await http
+        .get(Uri.parse('https://jsonplaceholder.typicode.com/users'))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    throw Exception('Ошибка: ${response.statusCode}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('FutureBuilder + Navigator')),
+      body: FutureBuilder<dynamic>(
+        future: _usersFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('Ошибка: ${snapshot.error}'));
+          }
+          final users = (snapshot.data as List?) ?? [];
+          return ListView.builder(
+            itemCount: users.length,
+            itemBuilder: (context, index) {
+              final user = users[index] as Map;
+              return Card(
+                child: ListTile(
+                  title: Text('${user['name'] ?? ''}'),
+                  subtitle: Text('${user['email'] ?? ''}'),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => UserDetailScreen(userData: user),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class UserDetailScreen extends StatelessWidget {
+  final Map userData;
+  const UserDetailScreen({super.key, required this.userData});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('${userData['name'] ?? 'Детали'}')),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Email: ${userData['email'] ?? ''}'),
+                const SizedBox(height: 6),
+                Text('Телефон: ${userData['phone'] ?? ''}'),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Назад'),
+                ),
+              ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class PostsController extends GetxController {
+  final posts = [].obs;
+  final isLoading = false.obs;
+  final requestCount = 0.obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    fetchPosts();
+  }
+
+  Future<void> fetchPosts() async {
+    isLoading.value = true;
+    try {
+      final response = await http
+          .get(Uri.parse('https://jsonplaceholder.typicode.com/posts?_limit=10'))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        posts.assignAll(jsonDecode(response.body) as List);
+        requestCount.value++;
+      }
+    } finally {
+      isLoading.value = false;
+    }
+  }
+}
+
+class GetXHttpScreen extends StatelessWidget {
+  const GetXHttpScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Get.put(PostsController());
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('GetX + Obs + HTTP'),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), onPressed: c.fetchPosts),
         ],
       ),
+      body: Obx(() {
+        if (c.isLoading.value) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Text(
+                'Постов: ${c.posts.length} | Запросов: ${c.requestCount.value}',
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: c.posts.length,
+                itemBuilder: (context, i) {
+                  final p = c.posts[i] as Map;
+                  return Card(
+                    child: ListTile(
+                      title: Text('${p['title'] ?? ''}'),
+                      subtitle: Text('${p['body'] ?? ''}'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 }
