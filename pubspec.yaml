@@ -1,23 +1,25 @@
 name: nexus_app
-description: YNWWA Nexus Flutter Mobile & Web Application
+description: YNWWA // NEXUS Flutter App
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.0+1
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  sentry_flutter: ^10.7.0
-  firebase_core: ^3.8.0
-  firebase_auth: ^5.3.3
+  firebase_core: any
+  firebase_auth: any
+  cloud_firestore: any
+  get: any
+  http: any
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: any
 
 flutter:
   uses-material-design: true
